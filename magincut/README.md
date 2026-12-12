@@ -8,7 +8,27 @@
 ## Upgrading and signing
 
 - The install ID did not change. Earlier MaginCut drafts are adapted when opened; built-in effect IDs and timeline metadata are written under the new names on the next save. Filenames, titles, and unrelated package IDs are not changed. Existing app preferences are copied without overwriting newer values. This does not import another app’s private data.
-- Build properties now use `magincut.`, for example `-Pmagincut.abis=arm64-v8a`. The workflow publishes `magincut-android-<version>.apk`. It prefers the `MAGINCUT_KEYSTORE_BASE64`, `MAGINCUT_KEYSTORE_PASSWORD`, `MAGINCUT_KEY_ALIAS`, and `MAGINCUT_KEY_PASSWORD` secrets and still accepts the legacy signing secret set if the new keystore is not configured. For local release signing, set `MAGINCUT_KEYSTORE` to the keystore path and use the same password and alias names as the new workflow. Keep the same signing key for in-place Android updates.
+- Build properties use `magincut.`, for example `-Pmagincut.abis=arm64-v8a`. Only a successful, signed tag build can create the `magincut-android-<version>.apk` draft release.
+
+### Test APK without a release key
+
+Open a pull request with Android changes, or pick a **branch** in **Actions → Release → Run workflow**. Once the run succeeds, download the `test-apk` artifact and extract `magincut-android-<version>-test.apk`. It uses the debug install ID `com.magin.cut.debug`, so it won't replace the release app. A fresh runner's debug key can differ from an earlier test build's key; an incompatible update won't install over the old test app.
+
+### Signed APK in GitHub Releases
+
+1. Use the same private Android keystore as any existing MaginCut release. For a first release only, create a release key in Android Studio (**Build → Generate Signed App Bundle / APK**) or with JDK `keytool`. Back it up privately; losing it can prevent in-place updates.
+2. On the repository, open **Settings → Secrets and variables → Actions**. Add the four repository secrets below. Do not commit the keystore, put it in an artifact, or share it or its passwords in chat.
+
+   | Secret | Value |
+   |---|---|
+   | `MAGINCUT_KEYSTORE_BASE64` | Base64 encoding of the keystore file, on one line |
+   | `MAGINCUT_KEYSTORE_PASSWORD` | Keystore password |
+   | `MAGINCUT_KEY_ALIAS` | Alias of the release key |
+   | `MAGINCUT_KEY_PASSWORD` | Password for the release key |
+
+3. Run the release workflow on the matching version tag. If it failed only because signing was missing, rerun that failed run after adding the secrets. For new app code, set the new version and version code in `gradle.properties` and create a new tag rather than replacing an existing one. Check the resulting draft before publishing.
+
+The workflow still accepts a complete legacy signing secret set if the new keystore is not configured. For local signing, set `MAGINCUT_KEYSTORE` to the keystore path and use the same password and alias environment names as the workflow.
 
 ## Device smoke test
 

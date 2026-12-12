@@ -39,7 +39,7 @@
 
 ## Install on Android
 
-Check [MaginCut Releases](https://github.com/Divinemaginmc/MaginCut/releases) for a published `magincut-android-<version>.apk`. Release builds target ARM64 phones running Android 10 or later. If no APK is published yet, [build from source](#build-from-source).
+Check [MaginCut Releases](https://github.com/Divinemaginmc/MaginCut/releases) for a published `magincut-android-<version>.apk`. Release builds target ARM64 phones running Android 10 or later. If no APK is published yet, try a [test APK from Actions](magincut/README.md#test-apk-without-a-release-key) or [build from source](#build-from-source).
 
 The Android install ID is `com.magin.cut` (`com.magin.cut.debug` for debug builds). Use the same signing key for in-place updates to keep access to your existing MaginCut drafts and preferences.
 

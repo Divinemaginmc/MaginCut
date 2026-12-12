@@ -3,18 +3,23 @@
 # tag, with an empty "What's Changed" section. Fill that in on GitHub and publish the draft: it
 # becomes the latest release (betas too: while the app is in beta, every release is one).
 #
-# A manual run (Actions › Release › Run workflow) is a dry run: it builds the APK at the version in
-# gradle.properties and keeps it as the run's artifact, and releases nothing.
+# A pull request touching Android sources or a manual run on a branch builds a separate debug APK
+# (com.magin.cut.debug). It needs no release key and is uploaded only as a test artifact.
 #
 # The engine needs two native libraries a phone build cannot fetch from crates.io: FFmpeg, built
 # from source by src/scripts/ffmpeg-mobile.sh (cached, keyed by the script and the NDK), and the
 # sherpa-onnx runtime, fetched by src/scripts/sherpa-mobile.sh. src/scripts/mobile-env.sh then names
 # both for the build.
 name: Release
+run-name: ${{ github.ref_type == 'tag' && 'Signed release' || 'Android test APK' }} · ${{ github.ref_name }}
 
 on:
   push:
     tags: ['v*']
+  pull_request:
+    paths:
+      - 'src/**'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
 
 permissions:
@@ -32,6 +37,7 @@ env:
   # than to whatever the build machine has
   GGML_NATIVE: "OFF"
   NDK_VERSION: 29.0.14206865
+  SDK_PLATFORM: android-37
 
 jobs:
   apk:
@@ -58,6 +64,24 @@ jobs:
           echo "version=$v" >>"$GITHUB_OUTPUT"
           echo "### v$v (\`${GITHUB_SHA::9}\`)" >>"$GITHUB_STEP_SUMMARY"
 
+      - name: Check Android release signing
+        if: github.ref_type == 'tag'
+        env:
+          HAS_MAGINCUT_KEY: ${{ secrets.MAGINCUT_KEYSTORE_BASE64 != '' }}
+          MAGINCUT_CREDENTIALS_CONFIGURED: ${{ secrets.MAGINCUT_KEYSTORE_PASSWORD != '' && secrets.MAGINCUT_KEY_ALIAS != '' && secrets.MAGINCUT_KEY_PASSWORD != '' }}
+          LEGACY_SIGNING_CONFIGURED: ${{ secrets.CAPCRAFT_KEYSTORE_BASE64 != '' && secrets.CAPCRAFT_KEYSTORE_PASSWORD != '' && secrets.CAPCRAFT_KEY_ALIAS != '' && secrets.CAPCRAFT_KEY_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_MAGINCUT_KEY" = true ]; then
+            if [ "$MAGINCUT_CREDENTIALS_CONFIGURED" = true ]; then exit 0; fi
+            echo "::error::The MaginCut release key is configured, but a signing password or alias secret is missing."
+          elif [ "$LEGACY_SIGNING_CONFIGURED" = true ]; then
+            exit 0
+          else
+            echo "::error::No complete Android release signing key set is configured. See magincut/README.md."
+          fi
+          echo "For a test APK without a release key, run this workflow on a branch instead of a tag." >>"$GITHUB_STEP_SUMMARY"
+          exit 1
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -73,10 +97,10 @@ jobs:
           rustup toolchain install
           rustup target add aarch64-linux-android
 
-      - name: Install cargo-ndk and the Android NDK
+      - name: Install cargo-ndk and Android SDK packages
         run: |
           cargo install cargo-ndk --version 4.1.2 --locked
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;$SDK_PLATFORM" "ndk;$NDK_VERSION" >/dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >>"$GITHUB_ENV"
 
       # restored and saved as two steps, so the FFmpeg build is kept the moment it finishes,
@@ -105,23 +129,19 @@ jobs:
           workspaces: src
           key: release-android
 
-      - name: Release key
+      - name: Restore release key
+        if: github.ref_type == 'tag'
         env:
           # Keep existing signed updates working during the secret-name transition.
           KEYSTORE_BASE64: ${{ secrets.MAGINCUT_KEYSTORE_BASE64 || secrets.CAPCRAFT_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            umask 077
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d >"$RUNNER_TEMP/release.p12"
-            echo "MAGINCUT_KEYSTORE=$RUNNER_TEMP/release.p12" >>"$GITHUB_ENV"
-          elif [ "$GITHUB_REF_TYPE" = tag ]; then
-            echo "::error::No release key: a release is never signed with the debug key"
-            exit 1
-          else
-            echo "::warning::No release key: this dry run is signed with the debug key"
-          fi
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d >"$RUNNER_TEMP/release.p12"
+          test -s "$RUNNER_TEMP/release.p12"
+          echo "MAGINCUT_KEYSTORE=$RUNNER_TEMP/release.p12" >>"$GITHUB_ENV"
 
-      - name: Build
+      - name: Build signed release
+        if: github.ref_type == 'tag'
         env:
           VERSION: ${{ steps.v.outputs.version }}
           USE_LEGACY_SIGNING: ${{ secrets.MAGINCUT_KEYSTORE_BASE64 == '' }}
@@ -146,30 +166,58 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/dist"
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/magincut-android-$VERSION.apk"
 
-      - name: APK
+      - name: Build test APK
+        if: github.ref_type != 'tag'
+        shell: bash
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
         run: |
-          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
+          cd src
+          eval "$(scripts/mobile-env.sh aarch64-linux-android)"
+          cd crates/magincut-android/android
+          log="$RUNNER_TEMP/magincut-test-build.log"
+          if ! ./gradlew assembleDebug "-Pmagincut.abis=arm64-v8a" "-Pmagincut.version=$VERSION" --no-daemon --console=plain 2>&1 | tee "$log"; then
+            # Keep the first diagnostics visible in the run's annotations as well as the full log.
+            while IFS= read -r line; do
+              line=${line//$'\r'/}
+              printf '::error::%s\n' "${line//%/%25}"
+            done < <(grep -m 12 -E -A 5 '^\* What went wrong:|^e: |^error(\[[^]]+\])?:' "$log" | cut -c1-400)
+            exit 1
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/dist/magincut-android-$VERSION-test.apk"
+
+      - name: Verify APK
+        env:
+          EXPECTED_APP_ID: ${{ github.ref_type == 'tag' && 'com.magin.cut' || 'com.magin.cut.debug' }}
+        run: |
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)"
           echo >>"$GITHUB_STEP_SUMMARY"
           for apk in dist/*.apk; do
-            certs="$("$apksigner" verify --print-certs "$apk")"
+            certs="$("${tools}apksigner" verify --print-certs "$apk")"
             if [ "$GITHUB_REF_TYPE" = tag ] && grep -q "CN=Android Debug" <<<"$certs"; then
               echo "::error::$apk is signed with the debug key"
               exit 1
             fi
+            app_id="$("${tools}aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+            if [ "$app_id" != "$EXPECTED_APP_ID" ]; then
+              echo "::error::$apk does not have the expected install ID $EXPECTED_APP_ID"
+              exit 1
+            fi
             {
-              echo "    $(basename "$apk")"
+              echo "    $(basename "$apk") ($app_id)"
               grep "certificate SHA-256" <<<"$certs" | sed 's/^/      /'
             } >>"$GITHUB_STEP_SUMMARY"
           done
 
       - uses: actions/upload-artifact@v7
         with:
-          name: release-apk
-          path: dist/*
+          name: ${{ github.ref_type == 'tag' && 'release-apk' || 'test-apk' }}
+          path: dist/*.apk
           if-no-files-found: error
 
       - name: Remove the release key
-        if: always()
+        if: always() && github.ref_type == 'tag'
         run: rm -f "$RUNNER_TEMP/release.p12"
 
   release:
