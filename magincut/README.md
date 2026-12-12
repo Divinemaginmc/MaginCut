@@ -26,6 +26,7 @@ The Android Gradle project has JVM tests for frame math, trim guards, snapping, 
 
 ## Brand assets
 
-- The original MaginCut mark is in `docs/images/magincut.svg`, the Android adaptive icon, and `StudioBrand.kt`.
+- The MaginCut mark is in `docs/images/magincut.svg`, the Android adaptive icon, and `StudioBrand.kt`. `docs/images/magincut-512.png` is a raster of the same mark.
+- The `magin-x-*.webp` README artwork uses a generated mountain scene, the in-app Studio ridge, and interface illustrations composed from the Android layouts. The images are not device captures.
 - The Studio header uses `studio_ridgeline.webp`, generated as a local scenic illustration. It is not downloaded or inserted into user projects.
 - The silent H.264 logo reveals are bundled in `app/src/main/assets/studio`. Regenerate them from this checkout with Python, Pillow, and an FFmpeg build with `libx264`: `python magincut/tools/render_logo_bumper.py`. Set `FFMPEG` to its binary if it is not on `PATH`.

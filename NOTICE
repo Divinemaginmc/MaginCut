@@ -24,8 +24,8 @@ Android app (src/crates/magincut-android):
   assets/icons/LICENSE-lucide.txt. The app turns them into Compose path data at build time.
 - Material Symbols (src/crates/magincut-android/assets/icons-material) — Apache-2.0. See
   assets/icons-material/LICENSE-material-symbols.txt.
-- The historical CapCraft camera icon (docs/images/magincut-512.png, kept for reference) — after
-  Google's Material icons, Apache-2.0, redrawn with its body hollow.
+- The historical CapCraft camera icon, found in the upstream project and the `v0.0.1-baseline` tag,
+  was adapted from Google's Material icons (Apache-2.0) with a hollow camera body.
 - The `magincut.*` built-in effect packages under `src/crates/concat-effects/packages/`, and the
   `concat.mask` package there, were originally written for CapCraft for Android (AGPL-3.0-or-later).
 - The MaginCut interface bundles Space Grotesk by Florian Karsten under the SIL Open Font License.
