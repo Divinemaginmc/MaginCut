@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="studio_window">#0D1112</color>
+    <style name="Theme.MaginCut.Base" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/studio_window</item>
+        <item name="android:statusBarColor">@color/studio_window</item>
+        <item name="android:navigationBarColor">@color/studio_window</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="Theme.MaginCut" parent="Theme.MaginCut.Base" />
+</resources>

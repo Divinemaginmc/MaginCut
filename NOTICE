@@ -1,3 +1,8 @@
+MaginCut for Android
+
+MaginCut is a modified distribution of CapCraft for Android. The MaginCut mark, launch animation,
+and Studio artwork are part of this distribution; they are not endorsed by the upstream projects.
+
 CapCraft for Android
 Copyright (c) 2026 ArtCraft Team and the CapCraft contributors.
 
@@ -12,15 +17,19 @@ Third-party material
 
 The engine's third-party notices (FFmpeg, whisper.cpp, ONNX Runtime, sherpa-onnx, fonts, models
 and more) are in THIRD_PARTY_NOTICES.md. The Android app's own are in
-src/crates/capcraft-android/NOTICE.md, and the app shows both.
+src/crates/magincut-android/NOTICE.md, and the app shows both.
 
-Android app (src/crates/capcraft-android):
-- Lucide icons (src/crates/capcraft-android/assets/icons) — ISC License. See
+Android app (src/crates/magincut-android):
+- Lucide icons (src/crates/magincut-android/assets/icons) — ISC License. See
   assets/icons/LICENSE-lucide.txt. The app turns them into Compose path data at build time.
-- Material Symbols (src/crates/capcraft-android/assets/icons-material) — Apache-2.0. See
+- Material Symbols (src/crates/magincut-android/assets/icons-material) — Apache-2.0. See
   assets/icons-material/LICENSE-material-symbols.txt.
-- The app icon's camera (src/crates/capcraft-android/android/app/src/main/res/drawable/ic_launcher_*,
-  docs/images/capcraft-512.png) — after Google's Material icons, Apache-2.0, redrawn with its body hollow.
+- The historical CapCraft camera icon (docs/images/magincut-512.png, kept for reference) — after
+  Google's Material icons, Apache-2.0, redrawn with its body hollow.
+- The `magincut.*` built-in effect packages under `src/crates/concat-effects/packages/`, and the
+  `concat.mask` package there, were originally written for CapCraft for Android (AGPL-3.0-or-later).
+- The MaginCut interface bundles Space Grotesk by Florian Karsten under the SIL Open Font License.
+  Its full license is in src/crates/concat-text/fonts/LICENSE-SpaceGrotesk.txt and in the app.
 - UniFFI (https://github.com/mozilla/uniffi-rs) — MPL-2.0: the uniffi crate in the library, and the
   generator of the Kotlin bindings (generated at build time, not committed).
 - JNA (https://github.com/java-native-access/jna) — Apache-2.0 (dual-licensed with LGPL-2.1; used

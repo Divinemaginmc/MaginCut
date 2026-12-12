@@ -402,39 +402,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "capcraft-android"
-version = "0.2.8"
-dependencies = [
- "android_logger",
- "concat-core",
- "concat-effects",
- "concat-export",
- "concat-host",
- "concat-media",
- "concat-project",
- "concat-speech",
- "concat-text",
- "concat-vision",
- "gif",
- "jni-sys 0.3.1",
- "log",
- "ndk-context",
- "png 0.17.16",
- "serde",
- "serde_json",
- "sherpa-onnx",
- "thiserror 2.0.20",
- "uniffi",
-]
-
-[[package]]
-name = "capcraft-android-bindgen"
-version = "0.2.8"
-dependencies = [
- "uniffi",
-]
-
-[[package]]
 name = "cargo-platform"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1928,6 +1895,39 @@ name = "macro_rules_attribute-proc_macro"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
+
+[[package]]
+name = "magincut-android"
+version = "0.2.8"
+dependencies = [
+ "android_logger",
+ "concat-core",
+ "concat-effects",
+ "concat-export",
+ "concat-host",
+ "concat-media",
+ "concat-project",
+ "concat-speech",
+ "concat-text",
+ "concat-vision",
+ "gif",
+ "jni-sys 0.3.1",
+ "log",
+ "ndk-context",
+ "png 0.17.16",
+ "serde",
+ "serde_json",
+ "sherpa-onnx",
+ "thiserror 2.0.20",
+ "uniffi",
+]
+
+[[package]]
+name = "magincut-android-bindgen"
+version = "0.2.8"
+dependencies = [
+ "uniffi",
+]
 
 [[package]]
 name = "matrixmultiply"

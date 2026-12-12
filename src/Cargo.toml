@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "crates/capcraft-android/bindgen"]
+members = ["crates/*", "crates/magincut-android/bindgen"]
 
 [workspace.package]
 version = "0.2.8"
