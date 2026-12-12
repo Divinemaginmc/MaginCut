@@ -37,7 +37,6 @@ env:
   # than to whatever the build machine has
   GGML_NATIVE: "OFF"
   NDK_VERSION: 29.0.14206865
-  SDK_PLATFORM: android-37
 
 jobs:
   apk:
@@ -97,10 +96,17 @@ jobs:
           rustup toolchain install
           rustup target add aarch64-linux-android
 
-      - name: Install cargo-ndk and Android SDK packages
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Install Android NDK
         run: |
-          cargo install cargo-ndk --version 4.1.2 --locked
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;$SDK_PLATFORM" "ndk;$NDK_VERSION" >/dev/null
+          log="$RUNNER_TEMP/magincut-sdkmanager.log"
+          if ! yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >"$log" 2>&1; then
+            cat "$log" >&2
+            echo "::error::Android SDK manager could not install NDK $NDK_VERSION."
+            exit 1
+          fi
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >>"$GITHUB_ENV"
 
       # restored and saved as two steps, so the FFmpeg build is kept the moment it finishes,
