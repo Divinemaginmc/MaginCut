@@ -332,10 +332,10 @@ mod tests {
     fn built_in_ids_are_namespaced_and_bare_aliases_still_resolve() {
         let catalogue = Catalogue::builtin();
         for package in catalogue.packages() {
-            // CapCraft's own packages keep a namespace of their own, clear of upstream's
+            // MaginCut's own packages keep a namespace of their own, clear of upstream's
             let id = package.id();
             assert!(
-                id.starts_with("concat.") || id.starts_with("capcraft."),
+                id.starts_with("concat.") || id.starts_with("magincut."),
                 "{id}"
             );
         }

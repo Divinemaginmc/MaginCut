@@ -76,26 +76,37 @@ impl Session {
     /// every timeline's own frame with it, and those win, because that is
     /// where an edited frame was saved.
     pub fn open(path: &str, settings: DocumentSettings) -> Result<Session, String> {
+        Self::open_with(path, settings, |_| {})
+    }
+
+    fn open_with(
+        path: &str,
+        settings: DocumentSettings,
+        adapt: impl FnOnce(&mut serde_json::Value),
+    ) -> Result<Session, String> {
         let editor = match projects::read_document(path) {
-            Ok(Some(document)) => match Editor::from_document(&document) {
-                Some(editor) => editor,
-                // The settings-only manifest `create` writes: a project
-                // closed before its first edit reopens empty, it is not
-                // corrupt.
-                None if projects::is_settings_only(&document) => {
-                    Editor::with_video(settings.video())
+            Ok(Some(mut document)) => {
+                adapt(&mut document);
+                match Editor::from_document(&document) {
+                    Some(editor) => editor,
+                    // The settings-only manifest `create` writes: a project
+                    // closed before its first edit reopens empty, it is not
+                    // corrupt.
+                    None if projects::is_settings_only(&document) => {
+                        Editor::with_video(settings.video())
+                    }
+                    None if concat_project::document_version(&document)
+                        > concat_project::DOCUMENT_VERSION =>
+                    {
+                        return Err(format!(
+                            "{path} was saved by a newer Concat than this one: update to open it"
+                        ));
+                    }
+                    None => {
+                        return Err(format!("{path} holds a document this build cannot read"));
+                    }
                 }
-                None if concat_project::document_version(&document)
-                    > concat_project::DOCUMENT_VERSION =>
-                {
-                    return Err(format!(
-                        "{path} was saved by a newer Concat than this one: update to open it"
-                    ));
-                }
-                None => {
-                    return Err(format!("{path} holds a document this build cannot read"));
-                }
-            },
+            }
             // No document yet - a project created moments ago.
             Ok(None) => Editor::with_video(settings.video()),
             // Unreadable or not JSON: a save cut short, a disk in trouble.
@@ -136,7 +147,16 @@ impl Session {
 
     /// Opens the project a [`projects::ProjectInfo`] describes.
     pub fn open_info(info: &projects::ProjectInfo) -> Result<Session, String> {
-        Session::open(
+        Self::open_info_with(info, |_| {})
+    }
+
+    /// Opens a project after adapting its frontend-specific document fields in memory.
+    /// The normal reader still validates it; the original file is untouched until a save.
+    pub fn open_info_with(
+        info: &projects::ProjectInfo,
+        adapt: impl FnOnce(&mut serde_json::Value),
+    ) -> Result<Session, String> {
+        Self::open_with(
             &info.path,
             DocumentSettings {
                 name: info.name.clone(),
@@ -146,6 +166,7 @@ impl Session {
                 rate_den: info.rate_den,
                 canvas: info.canvas,
             },
+            adapt,
         )
     }
 

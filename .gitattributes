@@ -13,3 +13,5 @@
 *.p12 binary
 *.onnx binary
 *.ts binary
+*.webp binary
+*.mp4 binary

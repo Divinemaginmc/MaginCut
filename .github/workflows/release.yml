@@ -44,7 +44,7 @@ jobs:
       - id: v
         name: Resolve version
         run: |
-          listed="$(sed -n 's/^capcraft\.version=//p' src/crates/capcraft-android/android/gradle.properties)"
+          listed="$(sed -n 's/^magincut\.version=//p' src/crates/magincut-android/android/gradle.properties)"
           if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="$listed"; fi
           if ! printf '%s' "$v" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'; then
             echo "::error::'$v' is not a version like 1.2.3 or 1.2.3-beta"
@@ -52,7 +52,7 @@ jobs:
           fi
           # the tag must be the version gradle.properties names (F-Droid builds from that file)
           if [ "$v" != "$listed" ]; then
-            echo "::error::the tag is v$v but gradle.properties says capcraft.version=$listed: set it (and capcraft.versionCode) before tagging"
+            echo "::error::the tag is v$v but gradle.properties says magincut.version=$listed: set it (and magincut.versionCode) before tagging"
             exit 1
           fi
           echo "version=$v" >>"$GITHUB_OUTPUT"
@@ -107,11 +107,13 @@ jobs:
 
       - name: Release key
         env:
-          KEYSTORE_BASE64: ${{ secrets.CAPCRAFT_KEYSTORE_BASE64 }}
+          # Keep existing signed updates working during the secret-name transition.
+          KEYSTORE_BASE64: ${{ secrets.MAGINCUT_KEYSTORE_BASE64 || secrets.CAPCRAFT_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
+            umask 077
             printf '%s' "$KEYSTORE_BASE64" | base64 -d >"$RUNNER_TEMP/release.p12"
-            echo "CAPCRAFT_KEYSTORE=$RUNNER_TEMP/release.p12" >>"$GITHUB_ENV"
+            echo "MAGINCUT_KEYSTORE=$RUNNER_TEMP/release.p12" >>"$GITHUB_ENV"
           elif [ "$GITHUB_REF_TYPE" = tag ]; then
             echo "::error::No release key: a release is never signed with the debug key"
             exit 1
@@ -122,16 +124,27 @@ jobs:
       - name: Build
         env:
           VERSION: ${{ steps.v.outputs.version }}
-          CAPCRAFT_KEYSTORE_PASSWORD: ${{ secrets.CAPCRAFT_KEYSTORE_PASSWORD }}
-          CAPCRAFT_KEY_ALIAS: ${{ secrets.CAPCRAFT_KEY_ALIAS }}
-          CAPCRAFT_KEY_PASSWORD: ${{ secrets.CAPCRAFT_KEY_PASSWORD }}
+          USE_LEGACY_SIGNING: ${{ secrets.MAGINCUT_KEYSTORE_BASE64 == '' }}
+          MAGINCUT_KEYSTORE_PASSWORD: ${{ secrets.MAGINCUT_KEYSTORE_PASSWORD }}
+          MAGINCUT_KEY_ALIAS: ${{ secrets.MAGINCUT_KEY_ALIAS }}
+          MAGINCUT_KEY_PASSWORD: ${{ secrets.MAGINCUT_KEY_PASSWORD }}
+          LEGACY_KEYSTORE_PASSWORD: ${{ secrets.CAPCRAFT_KEYSTORE_PASSWORD }}
+          LEGACY_KEY_ALIAS: ${{ secrets.CAPCRAFT_KEY_ALIAS }}
+          LEGACY_KEY_PASSWORD: ${{ secrets.CAPCRAFT_KEY_PASSWORD }}
         run: |
+          # Select the credentials for the key we decoded; never mix the two sets.
+          if [ "$USE_LEGACY_SIGNING" = true ] && [ -n "${MAGINCUT_KEYSTORE:-}" ]; then
+            export MAGINCUT_KEYSTORE_PASSWORD="$LEGACY_KEYSTORE_PASSWORD"
+            export MAGINCUT_KEY_ALIAS="$LEGACY_KEY_ALIAS"
+            export MAGINCUT_KEY_PASSWORD="$LEGACY_KEY_PASSWORD"
+          fi
+          unset LEGACY_KEYSTORE_PASSWORD LEGACY_KEY_ALIAS LEGACY_KEY_PASSWORD
           cd src
           eval "$(scripts/mobile-env.sh aarch64-linux-android)"
-          cd crates/capcraft-android/android
-          ./gradlew assembleRelease "-Pcapcraft.abis=arm64-v8a" "-Pcapcraft.version=$VERSION" --no-daemon
+          cd crates/magincut-android/android
+          ./gradlew assembleRelease "-Pmagincut.abis=arm64-v8a" "-Pmagincut.version=$VERSION" --no-daemon
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/capcraft-android-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/magincut-android-$VERSION.apk"
 
       - name: APK
         run: |

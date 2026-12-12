@@ -1595,7 +1595,7 @@ fn every_look_carries_a_highlight_past_white() {
             .as_ref()
             .is_some_and(|wgsl| wgsl.space == concat_effects::Space::Display);
         // an inversion turns more light into less by what it is
-        if !display || package.id() == "capcraft.invert" {
+        if !display || package.id() == "magincut.invert" {
             continue;
         }
         let pass = package.trial_pass().expect("a shader");
