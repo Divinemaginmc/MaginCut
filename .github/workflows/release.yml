@@ -302,6 +302,7 @@ jobs:
           java-version: '21'
 
       - name: Verify and publish test APK
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
@@ -319,15 +320,29 @@ jobs:
             exit 1
           fi
           version="${BASH_REMATCH[1]}"
-          unzip -tq "$apk"
+          if ! unzip -tq "$apk"; then
+            echo "::error::The APK failed its ZIP integrity check. Rebuild the test APK before publishing."
+            exit 1
+          fi
           tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)"
-          "${tools}apksigner" verify --print-certs "$apk"
-          app_id="$("${tools}aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+          if ! "${tools}apksigner" verify --print-certs "$apk"; then
+            echo "::error::The test APK signature verification failed."
+            exit 1
+          fi
+          if ! app_id="$("${tools}aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"; then
+            echo "::error::Could not read the test APK's Android application ID."
+            exit 1
+          fi
           if [ "$app_id" != com.magin.cut.debug ]; then
             echo "::error::Only the separate MaginCut test app may be published by this job."
             exit 1
           fi
           tag="test-v$version-${SOURCE_SHA::9}"
+          # A repo writer prepares the tag: the workflow token only publishes the APK.
+          if ! tagged_sha="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.sha')" || [ "$tagged_sha" != "$SOURCE_SHA" ]; then
+            echo "::error::Create the lightweight tag $tag on test build commit $SOURCE_SHA first."
+            exit 1
+          fi
           notes="$RUNNER_TEMP/test-release-notes.md"
           digest="$(sha256sum "$apk" | cut -d ' ' -f1)"
           {
@@ -337,5 +352,9 @@ jobs:
             printf 'Source: [verified test run](%s/%s/actions/runs/%s) at `%s`.\n\n' "$GITHUB_SERVER_URL" "$GH_REPO" "$TEST_RUN" "$SOURCE_SHA"
             printf 'APK SHA-256: `%s`\n' "$digest"
           } >"$notes"
-          url="$(gh release create "$tag" "$apk" --target "$SOURCE_SHA" --prerelease --latest=false --title "MaginCut $version — Android test build" --notes-file "$notes")"
+          if ! url="$(gh release create "$tag" "$apk" --verify-tag --prerelease --latest=false --title "MaginCut $version — Android test build" --notes-file "$notes" 2>"$RUNNER_TEMP/test-release-error.log")"; then
+            msg="$(head -c 420 "$RUNNER_TEMP/test-release-error.log" | tr '\r\n' '  ')"
+            printf '::error::Could not publish test APK: %s\n' "${msg//%/%25}"
+            exit 1
+          fi
           echo "[Download the standalone test APK]($url)" >>"$GITHUB_STEP_SUMMARY"

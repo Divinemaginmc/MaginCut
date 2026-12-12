@@ -14,7 +14,7 @@
 
 If [Releases](https://github.com/Divinemaginmc/MaginCut/releases) has a **test prerelease** (`test-v…`), download its `.apk` asset directly. It uses the debug install ID `com.magin.cut.debug`, so it won't replace the release app. A fresh runner's debug key can differ from an earlier test build's key; an incompatible update won't install over the old test app.
 
-To build a test APK, open a pull request with Android changes or pick a **branch** in **Actions → Release → Run workflow**. Once the run succeeds, download the `test-apk` artifact and extract `magincut-android-<version>-test.apk`. To publish a direct download from a successful **manual** build, run **Release** again on the same branch with that run's ID in `publish_test_run`. The workflow verifies the existing APK and publishes a separate test prerelease; it doesn't rebuild the app or replace the signed release.
+To build a test APK, open a pull request with Android changes or pick a **branch** in **Actions → Release → Run workflow**. Once the run succeeds, download the `test-apk` artifact and extract `magincut-android-<version>-test.apk`. To publish directly from a successful **manual** build, create the lightweight tag `test-v<version>-<first nine characters of the build commit>` on that commit. Then run **Release** again on the same branch with that run's ID in `publish_test_run`. The workflow verifies the tag and APK and publishes a separate test prerelease. It doesn't rebuild the app or replace the signed release.
 
 ### Signed APK in GitHub Releases
 
