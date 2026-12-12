@@ -4,14 +4,15 @@
 # becomes the latest release (betas too: while the app is in beta, every release is one).
 #
 # A pull request touching Android sources or a manual run on a branch builds a separate debug APK
-# (com.magin.cut.debug). It needs no release key and is uploaded only as a test artifact.
+# (com.magin.cut.debug) as a test artifact. A manual publish_test_run can put that verified APK on a
+# separate test prerelease for direct Android downloads. It never replaces a signed release.
 #
 # The engine needs two native libraries a phone build cannot fetch from crates.io: FFmpeg, built
 # from source by src/scripts/ffmpeg-mobile.sh (cached, keyed by the script and the NDK), and the
 # sherpa-onnx runtime, fetched by src/scripts/sherpa-mobile.sh. src/scripts/mobile-env.sh then names
 # both for the build.
 name: Release
-run-name: ${{ github.ref_type == 'tag' && 'Signed release' || 'Android test APK' }} · ${{ github.ref_name }}
+run-name: ${{ inputs.publish_test_run != '' && 'Publish Android test APK' || github.ref_type == 'tag' && 'Signed release' || 'Android test APK' }} · ${{ github.ref_name }}
 
 on:
   push:
@@ -21,6 +22,12 @@ on:
       - 'src/**'
       - '.github/workflows/release.yml'
   workflow_dispatch:
+    inputs:
+      publish_test_run:
+        description: 'Optional: successful same-branch test run ID to publish as a direct APK prerelease'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -41,6 +48,7 @@ env:
 jobs:
   apk:
     name: APK
+    if: github.event_name != 'workflow_dispatch' || inputs.publish_test_run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -246,3 +254,88 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes "## What's Changed" -- dist/*
           echo "Draft **$GITHUB_REF_NAME** is ready: fill in What's Changed and publish it." >>"$GITHUB_STEP_SUMMARY"
+
+  test_release:
+    name: Publish standalone test APK
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_test_run != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      TEST_RUN: ${{ inputs.publish_test_run }}
+    steps:
+      - id: source
+        name: Check test build provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" != branch ] || ! [[ "$TEST_RUN" =~ ^[0-9]+$ ]]; then
+            echo "::error::Select a branch and enter a numeric test workflow run ID."
+            exit 1
+          fi
+          if ! sha=$(gh api "repos/$GH_REPO/actions/runs/$TEST_RUN" | jq -er --arg repo "$GH_REPO" --arg branch "$GITHUB_REF_NAME" '
+            select(.path == ".github/workflows/release.yml" and .event == "workflow_dispatch"
+              and .head_repository.full_name == $repo and .head_branch == $branch
+              and .conclusion == "success") | .head_sha | select(test("^[0-9a-f]{40}$"))'); then
+            echo "::error::The source must be a successful manual Release run on this repository and branch."
+            exit 1
+          fi
+          case "$(gh api "repos/$GH_REPO/compare/$sha...$GITHUB_SHA" --jq '.status')" in
+            ahead|identical) ;;
+            *) echo "::error::The test build commit is not on the selected branch."; exit 1 ;;
+          esac
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-apk
+          path: dist
+          run-id: ${{ inputs.publish_test_run }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Verify and publish test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          shopt -s nullglob
+          apks=(dist/*.apk)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one test APK in the artifact."
+            exit 1
+          fi
+          apk="${apks[0]}"
+          file="$(basename "$apk")"
+          if ! [[ "$file" =~ ^magincut-android-([0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?)-test\.apk$ ]]; then
+            echo "::error::The APK does not have the expected test build filename."
+            exit 1
+          fi
+          version="${BASH_REMATCH[1]}"
+          unzip -tq "$apk"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)"
+          "${tools}apksigner" verify --print-certs "$apk"
+          app_id="$("${tools}aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+          if [ "$app_id" != com.magin.cut.debug ]; then
+            echo "::error::Only the separate MaginCut test app may be published by this job."
+            exit 1
+          fi
+          tag="test-v$version-${SOURCE_SHA::9}"
+          notes="$RUNNER_TEMP/test-release-notes.md"
+          digest="$(sha256sum "$apk" | cut -d ' ' -f1)"
+          {
+            printf '**Android test build, not the official release.**\n\n'
+            printf 'Download `%s` on an ARM64 Android 10+ device and open it directly. No ZIP extraction needed.\n\n' "$file"
+            printf 'Installs separately as `com.magin.cut.debug`; it does not replace the regular MaginCut app.\n\n'
+            printf 'Source: [verified test run](%s/%s/actions/runs/%s) at `%s`.\n\n' "$GITHUB_SERVER_URL" "$GH_REPO" "$TEST_RUN" "$SOURCE_SHA"
+            printf 'APK SHA-256: `%s`\n' "$digest"
+          } >"$notes"
+          url="$(gh release create "$tag" "$apk" --target "$SOURCE_SHA" --prerelease --latest=false --title "MaginCut $version — Android test build" --notes-file "$notes")"
+          echo "[Download the standalone test APK]($url)" >>"$GITHUB_STEP_SUMMARY"
